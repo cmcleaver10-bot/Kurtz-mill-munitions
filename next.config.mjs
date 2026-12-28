@@ -9,7 +9,18 @@ const nextConfig = {
     root: __dirname,
   },
   images: {
-    remotePatterns: [],
+    // Serve images directly without hitting Vercel's monthly Image Optimization quota/limit
+    unoptimized: true,
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'firebasestorage.googleapis.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'storage.googleapis.com',
+      },
+    ],
   },
 };
 

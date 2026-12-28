@@ -4,12 +4,25 @@ import { useState, useEffect } from "react";
 import { db, storage } from "@/lib/firebase";
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { LogOut, Plus, Trash2, Edit2, Image as ImageIcon } from "lucide-react";
+import { LogOut, Plus, Trash2, Edit2, Image as ImageIcon, Download, Star, X, History } from "lucide-react";
 import Image from "next/image";
+
+const normalizeImages = (product) => {
+  const list = [];
+  if (Array.isArray(product?.images)) {
+    for (const url of product.images) {
+      if (url && !list.includes(url)) list.push(url);
+    }
+  }
+  if (product?.image && !list.includes(product.image)) {
+    list.unshift(product.image);
+  }
+  return list;
+};
 
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  
+
   // Auth state
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -21,7 +34,7 @@ export default function AdminPage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  
+
   // Form State
   const [formData, setFormData] = useState({
     title: "",
@@ -31,10 +44,12 @@ export default function AdminPage() {
     caliber: "",
     description: "",
     featured: false,
-    image: ""
+    images: [],
+    previousImages: []
   });
-  const [imageFile, setImageFile] = useState(null);
+  const [newImageFiles, setNewImageFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
 
   // Note: Only fetch products once the password unlocks the dashboard.
   useEffect(() => {
@@ -62,7 +77,7 @@ export default function AdminPage() {
     setIsLoading(true);
     try {
       const querySnapshot = await getDocs(collection(db, "products"));
-      const items = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const items = querySnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setProducts(items);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -70,22 +85,87 @@ export default function AdminPage() {
     setIsLoading(false);
   };
 
-  const handleImageUpload = async (file) => {
-    if (!file) return null;
-    const storageRef = ref(storage, `products/${Date.now()}_${file.name}`);
-    await uploadBytes(storageRef, file);
-    return await getDownloadURL(storageRef);
+  const handleExportBackup = () => {
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      shop: "Kurtz Mill Munitions LLC",
+      totalProducts: products.length,
+      products: products.map((product) => ({
+        ...product,
+        images: normalizeImages(product),
+        previousImages: Array.isArray(product.previousImages) ? product.previousImages : [],
+      })),
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kmm-products-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImageUpload = async (files) => {
+    if (!files || files.length === 0) return [];
+    const uploadedUrls = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      setUploadProgress(`Uploading photo ${i + 1} of ${files.length}...`);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storageRef = ref(storage, `products/${Date.now()}_${i}_${safeName}`);
+      await uploadBytes(storageRef, file);
+      const downloadUrl = await getDownloadURL(storageRef);
+      uploadedUrls.push(downloadUrl);
+    }
+    return uploadedUrls;
+  };
+
+  const handleAddFiles = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setNewImageFiles((prev) => [...prev, ...files]);
+    e.target.value = "";
+  };
+
+  const removePendingFile = (idx) => {
+    setNewImageFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const removeExistingImage = (url) => {
+    // Keep removed photo URLs in previousImages so nothing is ever lost as a backup
+    setFormData((prev) => ({
+      ...prev,
+      images: prev.images.filter((u) => u !== url),
+      previousImages: prev.previousImages.includes(url)
+        ? prev.previousImages
+        : [...prev.previousImages, url],
+    }));
+  };
+
+  const makePrimaryImage = (url) => {
+    setFormData((prev) => ({
+      ...prev,
+      images: [url, ...prev.images.filter((u) => u !== url)],
+    }));
+  };
+
+  const restoreBackupImage = (url) => {
+    setFormData((prev) => ({
+      ...prev,
+      images: prev.images.includes(url) ? prev.images : [...prev.images, url],
+      previousImages: prev.previousImages.filter((u) => u !== url),
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setUploading(true);
+    setUploadProgress("");
 
     try {
-      let imageUrl = formData.image;
-      if (imageFile) {
-        imageUrl = await handleImageUpload(imageFile);
-      }
+      const uploadedUrls = await handleImageUpload(newImageFiles);
+      const combinedImages = [...formData.images, ...uploadedUrls].filter(Boolean);
+      const primaryImage = combinedImages[0] || "";
 
       const payload = {
         title: formData.title,
@@ -95,7 +175,9 @@ export default function AdminPage() {
         caliber: formData.caliber,
         description: formData.description,
         featured: formData.featured,
-        image: imageUrl,
+        image: primaryImage,
+        images: combinedImages,
+        previousImages: formData.previousImages || [],
         updatedAt: new Date().toISOString()
       };
 
@@ -106,22 +188,23 @@ export default function AdminPage() {
       }
 
       setFormData({
-        title: "", price: "", collectionType: "ammunition", brand: "", caliber: "", description: "", featured: false, image: ""
+        title: "", price: "", collectionType: "ammunition", brand: "", caliber: "", description: "", featured: false, images: [], previousImages: []
       });
-      setImageFile(null);
+      setNewImageFiles([]);
       setEditingId(null);
       setIsModalOpen(false);
       fetchProducts();
     } catch (error) {
       console.error("Error saving product:", error);
-      alert("Failed to save product. Ensure Firebase Rules are Open.");
+      alert(`Failed to save product: ${error?.message || "Check Firebase Storage & Firestore rules."}`);
     }
+    setUploadProgress("");
     setUploading(false);
   };
 
-  const handleDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this product?")) {
-      await deleteDoc(doc(db, "products", id));
+  const handleDelete = async (product) => {
+    if (confirm("Are you sure you want to delete this product? (Uploaded image files remain safely backed up in Firebase Storage.)")) {
+      await deleteDoc(doc(db, "products", product.id));
       fetchProducts();
     }
   };
@@ -135,10 +218,11 @@ export default function AdminPage() {
       caliber: product.caliber || "",
       description: product.description || "",
       featured: product.featured || false,
-      image: product.image || ""
+      images: normalizeImages(product),
+      previousImages: Array.isArray(product.previousImages) ? product.previousImages : []
     });
     setEditingId(product.id);
-    setImageFile(null);
+    setNewImageFiles([]);
     setIsModalOpen(true);
   };
 
@@ -179,12 +263,12 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-black pt-14 md:pt-20 pb-20">
       <div className="max-w-7xl mx-auto px-6">
-        <div className="flex justify-between items-center mb-12 border-b border-white/10 pb-6">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-12 border-b border-white/10 pb-6">
           <div>
             <h1 className="text-3xl font-bold uppercase tracking-tight">Admin Dashboard</h1>
-            <p className="text-muted-foreground mt-2">Manage your inventory, categories, and site assets.</p>
+            <p className="text-muted-foreground mt-2">Manage your inventory, unlimited product photos, and photo backups.</p>
           </div>
-          <button 
+          <button
             onClick={handleLogout}
             className="flex items-center gap-2 text-sm text-muted-foreground hover:text-white transition-colors uppercase tracking-widest font-bold"
           >
@@ -192,19 +276,28 @@ export default function AdminPage() {
           </button>
         </div>
 
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
           <h2 className="text-xl font-bold uppercase tracking-widest text-[var(--primary)]">Products Directory</h2>
-          <button
-            onClick={() => {
-              setFormData({ title: "", price: "", collectionType: "ammunition", brand: "", caliber: "", description: "", featured: false, image: "" });
-              setEditingId(null);
-              setImageFile(null);
-              setIsModalOpen(true);
-            }}
-            className="flex items-center gap-2 bg-white text-black px-4 py-2 rounded font-bold text-sm uppercase tracking-widest hover:scale-105 transition-transform"
-          >
-            <Plus size={16} /> Add Product
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handleExportBackup}
+              disabled={products.length === 0}
+              className="flex items-center gap-2 bg-neutral-900 text-white border border-white/15 px-4 py-2 rounded font-bold text-xs uppercase tracking-widest hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors disabled:opacity-40"
+            >
+              <Download size={15} /> Backup Photos &amp; Data
+            </button>
+            <button
+              onClick={() => {
+                setFormData({ title: "", price: "", collectionType: "ammunition", brand: "", caliber: "", description: "", featured: false, images: [], previousImages: [] });
+                setEditingId(null);
+                setNewImageFiles([]);
+                setIsModalOpen(true);
+              }}
+              className="flex items-center gap-2 bg-white text-black px-4 py-2 rounded font-bold text-sm uppercase tracking-widest hover:scale-105 transition-transform"
+            >
+              <Plus size={16} /> Add Product
+            </button>
+          </div>
         </div>
 
         {/* Products Table */}
@@ -213,7 +306,7 @@ export default function AdminPage() {
             <table className="w-full text-left whitespace-nowrap">
               <thead className="bg-black/50 border-b border-white/5 uppercase tracking-widest text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-6 py-4 font-semibold">Image</th>
+                  <th className="px-6 py-4 font-semibold">Photos</th>
                   <th className="px-6 py-4 font-semibold">Product Name</th>
                   <th className="px-6 py-4 font-semibold">Category</th>
                   <th className="px-6 py-4 font-semibold">Price</th>
@@ -228,39 +321,49 @@ export default function AdminPage() {
                     </td>
                   </tr>
                 ) : (
-                  products.map((product) => (
-                    <tr key={product.id} className="hover:bg-white/5 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="h-12 w-12 rounded bg-neutral-800 relative overflow-hidden border border-white/10 flex items-center justify-center">
-                          {product.image ? (
-                            <Image src={product.image} fill className="object-cover" alt={product.title} />
-                          ) : (
-                            <ImageIcon size={20} className="text-muted-foreground" />
+                  products.map((product) => {
+                    const imgs = normalizeImages(product);
+                    return (
+                      <tr key={product.id} className="hover:bg-white/5 transition-colors">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <div className="h-12 w-12 rounded bg-neutral-800 relative overflow-hidden border border-white/10 flex items-center justify-center shrink-0">
+                              {imgs[0] ? (
+                                <Image src={imgs[0]} fill unoptimized className="object-cover" alt={product.title} />
+                              ) : (
+                                <ImageIcon size={20} className="text-muted-foreground" />
+                              )}
+                            </div>
+                            {imgs.length > 1 && (
+                              <span className="text-[10px] font-bold text-[var(--primary)] bg-[var(--primary)]/10 px-2 py-0.5 rounded-full">
+                                {imgs.length}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 font-semibold">{product.title}</td>
+                        <td className="px-6 py-4">
+                          <span className="bg-[var(--primary)] text-black font-bold uppercase tracking-widest text-[10px] px-2 py-1 rounded">
+                            {product.collection}
+                          </span>
+                          {product.featured && (
+                             <span className="ml-2 bg-white text-black font-bold uppercase tracking-widest text-[10px] px-2 py-1 rounded">
+                                Featured
+                             </span>
                           )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 font-semibold">{product.title}</td>
-                      <td className="px-6 py-4">
-                        <span className="bg-[var(--primary)] text-black font-bold uppercase tracking-widest text-[10px] px-2 py-1 rounded">
-                          {product.collection}
-                        </span>
-                        {product.featured && (
-                           <span className="ml-2 bg-white text-black font-bold uppercase tracking-widest text-[10px] px-2 py-1 rounded">
-                              Featured
-                           </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-muted-foreground">${parseFloat(product.price).toFixed(2)}</td>
-                      <td className="px-6 py-4 text-right space-x-2">
-                        <button onClick={() => openEdit(product)} className="text-white hover:text-[var(--primary)] transition-colors p-2">
-                          <Edit2 size={16} />
-                        </button>
-                        <button onClick={() => handleDelete(product.id)} className="text-muted-foreground hover:text-red-500 transition-colors p-2">
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="px-6 py-4 text-muted-foreground">${parseFloat(product.price).toFixed(2)}</td>
+                        <td className="px-6 py-4 text-right space-x-2">
+                          <button onClick={() => openEdit(product)} className="text-white hover:text-[var(--primary)] transition-colors p-2">
+                            <Edit2 size={16} />
+                          </button>
+                          <button onClick={() => handleDelete(product)} className="text-muted-foreground hover:text-red-500 transition-colors p-2">
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -280,14 +383,14 @@ export default function AdminPage() {
                 &times;
               </button>
             </div>
-            
+
             <form onSubmit={handleSubmit} className="p-6 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
                   <label className="text-xs font-bold uppercase tracking-widest text-[var(--primary)]">Product Name*</label>
                   <input type="text" required value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full bg-black border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-[var(--primary)]" placeholder="E.g., Federal Premium 308 Win" />
                 </div>
-                
+
                 <div className="space-y-2">
                   <label className="text-xs font-bold uppercase tracking-widest text-[var(--primary)]">Price*</label>
                   <div className="relative">
@@ -318,16 +421,97 @@ export default function AdminPage() {
               </div>
 
               <div className="space-y-4 border border-white/10 rounded-xl p-4 bg-black/40">
-                <label className="text-xs font-bold uppercase tracking-widest text-[var(--primary)] block">Product Image</label>
-                {formData.image && (!imageFile) && (
-                  <div className="flex items-center gap-4 mb-4">
-                    <div className="h-16 w-16 relative rounded overflow-hidden border border-white/10">
-                      <Image src={formData.image} fill className="object-cover" alt="Preview" />
-                    </div>
-                    <span className="text-xs text-muted-foreground">Current image active</span>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-[var(--primary)] block">
+                    Product Photos (No Count Limit)
+                  </label>
+                  <span className="text-[11px] text-muted-foreground">
+                    {formData.images.length + newImageFiles.length} attached
+                  </span>
+                </div>
+
+                {formData.images.length > 0 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                    {formData.images.map((url, idx) => (
+                      <div key={url} className="relative group rounded-lg overflow-hidden border border-white/10 aspect-square bg-neutral-800">
+                        <Image src={url} fill unoptimized className="object-cover" alt={`Product photo ${idx + 1}`} />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-[var(--primary)] text-black text-[9px] font-black uppercase px-1.5 py-0.5 rounded">
+                            Primary
+                          </span>
+                        )}
+                        <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {idx !== 0 && (
+                            <button
+                              type="button"
+                              onClick={() => makePrimaryImage(url)}
+                              title="Set as primary photo"
+                              className="p-1 bg-black/80 text-[var(--primary)] rounded hover:bg-[var(--primary)] hover:text-black"
+                            >
+                              <Star size={12} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeExistingImage(url)}
+                            title="Move to backup history"
+                            className="p-1 bg-black/80 text-red-400 rounded hover:bg-red-500 hover:text-white"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
-                <input type="file" accept="image/*" onChange={(e) => setImageFile(e.target.files[0])} className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:uppercase file:tracking-widest file:bg-[var(--primary)] file:text-black hover:file:opacity-90" />
+
+                {newImageFiles.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-bold">Queued to upload:</p>
+                    <div className="flex flex-wrap gap-2">
+                      {newImageFiles.map((file, idx) => (
+                        <span key={`${file.name}-${idx}`} className="inline-flex items-center gap-1.5 text-xs bg-neutral-800 border border-white/10 px-2.5 py-1 rounded-full">
+                          <span className="max-w-[160px] truncate">{file.name}</span>
+                          <button type="button" onClick={() => removePendingFile(idx)} className="text-muted-foreground hover:text-red-400">
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleAddFiles}
+                  className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:uppercase file:tracking-widest file:bg-[var(--primary)] file:text-black hover:file:opacity-90"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Select one or multiple photos at once. Previously removed photos stay saved in backup history below and in Firebase Storage.
+                </p>
+
+                {formData.previousImages?.length > 0 && (
+                  <div className="pt-3 border-t border-white/10 space-y-2">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                      <History size={12} className="text-[var(--primary)]" /> Backup History ({formData.previousImages.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {formData.previousImages.map((url) => (
+                        <button
+                          key={url}
+                          type="button"
+                          onClick={() => restoreBackupImage(url)}
+                          title="Click to restore photo"
+                          className="relative h-12 w-12 rounded overflow-hidden border border-white/15 opacity-70 hover:opacity-100 hover:border-[var(--primary)] transition-all"
+                        >
+                          <Image src={url} fill unoptimized className="object-cover" alt="Backup photo" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-3">
@@ -341,7 +525,7 @@ export default function AdminPage() {
                 </button>
                 <button type="submit" disabled={uploading} className="px-6 py-3 bg-[var(--primary)] text-black rounded font-bold text-sm uppercase tracking-widest hover:scale-105 transition-transform disabled:opacity-50 disabled:hover:scale-100 flex items-center gap-2">
                   {uploading ? (
-                     <span className="animate-pulse">Saving...</span>
+                     <span className="animate-pulse">{uploadProgress || "Saving..."}</span>
                   ) : (
                      <>{editingId ? "Update Product" : "Create Product"}</>
                   )}

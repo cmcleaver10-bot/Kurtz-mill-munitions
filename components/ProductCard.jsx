@@ -1,11 +1,36 @@
 "use client";
 
+import { useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Images } from 'lucide-react';
 
 export default function ProductCard({ item }) {
-  const { title, price, image, brand, collection, caliber, category, type, featured } = item;
+  const { title, price, image, images, brand, collection, caliber, category, type, featured } = item;
+
+  const allImages = Array.from(
+    new Set([
+      ...(Array.isArray(images) ? images : []),
+      ...(image ? [image] : []),
+    ].filter(Boolean))
+  );
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [failedUrls, setFailedUrls] = useState({});
+
+  const validImages = allImages.filter((url) => !failedUrls[url]);
+  const currentUrl = validImages[activeIndex % Math.max(validImages.length, 1)] || null;
+  const hasMultiple = validImages.length > 1;
+
+  const handlePrev = (e) => {
+    e.stopPropagation();
+    setActiveIndex((prev) => (prev - 1 + validImages.length) % validImages.length);
+  };
+
+  const handleNext = (e) => {
+    e.stopPropagation();
+    setActiveIndex((prev) => (prev + 1) % validImages.length);
+  };
 
   return (
     <motion.div
@@ -17,13 +42,24 @@ export default function ProductCard({ item }) {
           Featured
         </div>
       )}
-      
+
+      {hasMultiple && (
+        <div className="absolute top-4 right-4 z-10 inline-flex items-center gap-1 bg-black/75 text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/15 backdrop-blur-sm">
+          <Images size={11} className="text-[var(--primary)]" />
+          <span>{validImages.length}</span>
+        </div>
+      )}
+
       <div className="aspect-[4/3] overflow-hidden bg-neutral-800 relative">
-        {image ? (
+        {currentUrl ? (
           <Image
-            src={image}
+            src={currentUrl}
             alt={title}
             fill
+            unoptimized
+            onError={() =>
+              setFailedUrls((prev) => ({ ...prev, [currentUrl]: true }))
+            }
             className="object-cover group-hover:scale-110 transition-transform duration-700"
           />
         ) : (
@@ -33,11 +69,33 @@ export default function ProductCard({ item }) {
              </div>
           </div>
         )}
-        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-           <button className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center hover:scale-110 transition-transform">
+
+        {hasMultiple ? (
+          <>
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Previous photo"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[var(--primary)] hover:text-black"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next photo"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[var(--primary)] hover:text-black"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </>
+        ) : (
+          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+            <button className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center hover:scale-110 transition-transform">
               <ArrowUpRight size={20} />
-           </button>
-        </div>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="p-6">
@@ -54,7 +112,7 @@ export default function ProductCard({ item }) {
             ${price?.toFixed(2)}
           </span>
         </div>
-        
+
         {caliber && (
           <p className="text-xs text-muted-foreground mt-2 uppercase tracking-wider font-medium">
             Caliber: {caliber}
