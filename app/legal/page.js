@@ -5,7 +5,7 @@ export default function LegalPage() {
     <div className="min-h-screen bg-black text-white selection:bg-[var(--primary)] selection:text-black">
 
       
-      <main className="pt-32 pb-24">
+      <main className="pt-14 md:pt-20 pb-24">
         <div className="max-w-4xl mx-auto px-6">
           <div className="mb-16">
             <h1 className="text-4xl md:text-5xl font-bold uppercase tracking-tight mb-4">

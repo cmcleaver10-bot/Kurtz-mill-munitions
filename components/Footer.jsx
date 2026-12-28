@@ -21,7 +21,12 @@ export default function Footer() {
         {/* Branding */}
         <div className="flex flex-col gap-6">
           <Link href="/" className="flex items-center">
-            <img src="/images/logo.png?v=4" alt="Kurtz Mill Munitions" className="h-16" />
+            <img
+              src="/images/logo.png?v=4"
+              alt="Kurtz Mill Munitions"
+              className="h-16 w-auto mix-blend-screen"
+              style={{ filter: 'contrast(1.08) brightness(1.03)' }}
+            />
           </Link>
           <p className="text-[var(--primary)] text-xs font-bold uppercase tracking-[0.2em] italic -mt-2">
             Where tradition meets readiness
@@ -60,22 +65,34 @@ export default function Footer() {
         {/* Contact Info */}
         <div>
           <h4 className="font-bold uppercase tracking-widest text-sm mb-6">Get in Touch</h4>
-          <ul className="flex flex-col gap-5 text-sm text-muted-foreground">
+          <ul className="flex flex-col gap-4 text-sm text-muted-foreground">
             <li className="flex gap-3">
-              <MapPin size={18} className="text-[var(--primary)] shrink-0" />
-              <span>3371 Morgantown Rd, Mohnton, PA 19540</span>
+              <MapPin size={18} className="text-[var(--primary)] shrink-0 mt-0.5" />
+              <a
+                href="https://www.google.com/maps/search/?api=1&query=3371+Morgantown+Rd+Mohnton+PA+19540"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-white transition-colors"
+              >
+                3371 Morgantown Rd, Mohnton, PA 19540
+              </a>
+            </li>
+            <li className="text-xs leading-relaxed border-l-2 border-[var(--primary)]/50 pl-3 py-0.5 space-y-0.5">
+              <p className="text-[var(--primary)] font-bold uppercase tracking-widest">Shop Hours</p>
+              <p className="text-neutral-300">Tue/Thu/Fri 5–8PM | Sat 10AM–6PM</p>
+              <p className="text-muted-foreground">Sun after 12PM, Mon/Wed after 4PM by appt</p>
             </li>
             <li className="flex gap-3 italic text-xs">
-              <Share2 size={14} className="text-[var(--primary)] shrink-0" />
-              <span>Serving Birdsboro, Reading, Pottstown, West Chester & surrounding areas</span>
+              <Share2 size={14} className="text-[var(--primary)] shrink-0 mt-0.5" />
+              <span>Serving Birdsboro, Reading, Pottstown, West Chester &amp; surrounding areas</span>
             </li>
             <li className="flex gap-3">
               <Phone size={18} className="text-[var(--primary)] shrink-0" />
-              <span>+1 610-802-7359</span>
+              <a href="tel:+16108027359" className="hover:text-white transition-colors">+1 610-802-7359</a>
             </li>
             <li className="flex gap-3">
               <Mail size={18} className="text-[var(--primary)] shrink-0" />
-              <span>Kurtzmillmunitions@gmail.com</span>
+              <a href="mailto:Kurtzmillmunitions@gmail.com" className="hover:text-white transition-colors break-all">Kurtzmillmunitions@gmail.com</a>
             </li>
           </ul>
         </div>

@@ -177,7 +177,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black pt-32 pb-20">
+    <div className="min-h-screen bg-black pt-14 md:pt-20 pb-20">
       <div className="max-w-7xl mx-auto px-6">
         <div className="flex justify-between items-center mb-12 border-b border-white/10 pb-6">
           <div>

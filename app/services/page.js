@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function ServicesPage() {
   return (
-    <div className="pt-32 pb-24 min-h-screen bg-black text-white">
+    <div className="pt-14 md:pt-20 pb-24 min-h-screen bg-black text-white">
       <div className="max-w-7xl mx-auto px-6">
         {/* Header */}
         <div className="mb-20">

@@ -9,7 +9,7 @@ export const metadata = {
     template: "%s | Kurtz Mill Munitions LLC"
   },
   description:
-    "Expert gunsmithing, premium firearms, and precision ammunition in Mohnton, PA. Serving Birdsboro, Reading, and Berks County with dedicated service and quality gear.",
+    "Shop now open in Mohnton, PA! Expert gunsmithing, premium firearms, and precision ammunition. Hours: Tue/Thu/Fri 5–8PM, Sat 10AM–6PM. Serving Berks and Chester Counties.",
   keywords: ["firearms", "ammunition", "gunsmith Mohnton PA", "gun shop Berks County", "FFL transfers Mohnton", "Birdsboro PA guns", "custom AR-15 builds", "firearm cleaning Berks County"],
   authors: [{ name: "Kurtz Mill Munitions LLC" }],
   creator: "Kurtz Mill Munitions LLC",
@@ -56,10 +56,6 @@ export const metadata = {
       'max-snippet': -1,
     },
   },
-  icons: {
-    icon: "/images/logo-icon.png",
-    apple: "/images/logo-icon.png",
-  },
 };
 
 export default function RootLayout({ children }) {
@@ -88,15 +84,15 @@ export default function RootLayout({ children }) {
     "openingHoursSpecification": [
       {
         "@type": "OpeningHoursSpecification",
-        "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-        "opens": "09:00",
-        "closes": "18:00"
+        "dayOfWeek": ["Tuesday", "Thursday", "Friday"],
+        "opens": "17:00",
+        "closes": "20:00"
       },
       {
         "@type": "OpeningHoursSpecification",
         "dayOfWeek": "Saturday",
         "opens": "10:00",
-        "closes": "16:00"
+        "closes": "18:00"
       }
     ]
   };
